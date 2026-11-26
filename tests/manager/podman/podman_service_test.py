@@ -48,6 +48,7 @@ def test_units_content(user_env):
 
     assert set(units) == {SOCKET_UNIT, SERVICE_UNIT, CLEANUP_UNIT}
     assert "ListenStream=%t/kathara/podman.sock" in units[SOCKET_UNIT]
+    assert "RemoveOnStop=yes" in units[SOCKET_UNIT]
     assert "SocketMode=0600" in units[SOCKET_UNIT]
 
     service = units[SERVICE_UNIT]

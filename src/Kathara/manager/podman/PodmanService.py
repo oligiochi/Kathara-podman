@@ -128,6 +128,7 @@ class PodmanService(object):
             "[Socket]\n"
             "ListenStream=%t/kathara/podman.sock\n"
             "SocketMode=0600\n"
+            "RemoveOnStop=yes\n"
             "\n"
             "[Install]\n"
             "WantedBy=sockets.target\n"
