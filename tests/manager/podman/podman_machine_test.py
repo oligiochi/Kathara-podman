@@ -466,42 +466,26 @@ def test_translate_start_error_other_errors_unchanged(default_device):
 def test_start_failure_removes_device_and_raises_translated_error(podman_machine, default_device):
     default_device.add_meta("ulimit", "nofile=1024:524289")
     default_device.api_object.start.side_effect = APIError("500 Server Error", explanation=SETRLIMIT_EXPLANATION)
+    podman_machine.libpodCompat = mock.Mock()
 
     with pytest.raises(MachineOptionError) as excinfo:
         podman_machine.start(default_device)
 
-    default_device.api_object.remove.assert_called_once_with(force=True)
+    podman_machine.libpodCompat.remove_container.assert_called_once_with(default_device.api_object.id, timeout=0)
     assert isinstance(excinfo.value.__cause__, APIError)
 
 
 def test_start_failure_remove_error_keeps_original_error(podman_machine, default_device):
     default_device.api_object.start.side_effect = APIError("500 Server Error", explanation="some other libpod failure")
-    default_device.api_object.remove.side_effect = APIError("remove failed")
+    podman_machine.libpodCompat = mock.Mock()
+    podman_machine.libpodCompat.remove_container.side_effect = APIError("remove failed")
 
     with pytest.raises(APIError) as excinfo:
         podman_machine.start(default_device)
 
+    podman_machine.libpodCompat.remove_container.assert_called_once()
     assert excinfo.value.explanation == "some other libpod failure"
     
-def test_remove_container_tolerates_the_pasta_apparmor_denial():
-    container = mock.Mock()
-    container.remove.side_effect = [
-        APIError("removing container network: rootless netns: kill network process: permission denied"),
-        None,
-    ]
-
-    PodmanMachine._remove_container(container)
-
-    assert container.remove.call_count == 2
-
-
-def test_remove_container_raises_other_api_errors():
-    container = mock.Mock()
-    container.remove.side_effect = APIError("something else")
-
-    with pytest.raises(APIError, match="something else"):
-        PodmanMachine._remove_container(container)
-        
 def test_remove_container_tolerates_the_pasta_apparmor_denial():
     machine = mock.Mock()
     machine.libpodCompat.remove_container.side_effect = [
