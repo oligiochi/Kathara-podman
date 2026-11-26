@@ -32,7 +32,10 @@ class PodmanSettingsAddon(SettingsAddon):
         self.api_socket_url: Optional[str] = None
         # Name of the netavark plugin (driver) used to create the collision domains.
         self.network_plugin: str = "katharanp_vde"
+        # If True (Linux only, and only without `api_socket_url`), Kathara uses its own Podman service, which
+        # keeps the containers state in RAM (`--transient-store`): devices do not survive a reboot.
         self.transient_store: bool = False
+
     def __setattr__(self, name: str, value: Any) -> None:
         if name == 'network_plugin' and value not in AVAILABLE_NETWORK_PLUGINS:
             raise SettingsError("Network Plugin must be one of the following: %s." %

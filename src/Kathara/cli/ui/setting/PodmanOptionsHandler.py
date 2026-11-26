@@ -84,6 +84,48 @@ class PodmanOptionsHandler(OptionsHandler):
 
         hosthome_item = SubmenuItem(hosthome_string, hosthome_menu, current_menu)
 
+        # Transient Store Option
+        transient_store_string = "Use a dedicated Podman service with a transient store"
+        transient_store_menu = SelectionMenu(
+            strings=[],
+            title=transient_store_string,
+            subtitle=setting_utils.current_bool("transient_store"),
+            prologue_text="""Kathara runs its own Podman service (a systemd user unit), which keeps the """
+                          """containers state in RAM: a reboot never leaves stale devices behind (Linux only, """
+                          """ignored if a custom Podman socket is configured).
+                          
+                          Devices do not survive a reboot of the host.
+                          
+                          Images are pulled again into the Kathara storage (~/.local/share/kathara/podman), """
+                          """separate from the images of your user Podman.
+                          
+                          Run `kathara wipe` before changing this option: running devices are not moved """
+                          """between the two Podman services.
+                          
+                          Default is %s.""" %
+                          setting_utils.format_bool(DEFAULTS['transient_store']),
+            formatter=menu_formatter
+        )
+
+        transient_store_menu.append_item(
+            FunctionItem(
+                text="Yes",
+                function=setting_utils.update_setting_value,
+                args=["transient_store", True],
+                should_exit=True
+            )
+        )
+        transient_store_menu.append_item(
+            FunctionItem(
+                text="No",
+                function=setting_utils.update_setting_value,
+                args=["transient_store", False],
+                should_exit=True
+            )
+        )
+
+        transient_store_item = SubmenuItem(transient_store_string, transient_store_menu, current_menu)
+
         # Shared Mount Option
         shared_string = "Automatically mount /shared on startup"
         shared_menu = SelectionMenu(
@@ -235,3 +277,4 @@ class PodmanOptionsHandler(OptionsHandler):
         current_menu.append_item(image_update_policy_item)
         current_menu.append_item(shared_cds_item)
         current_menu.append_item(api_socket_url_item)
+        current_menu.append_item(transient_store_item)

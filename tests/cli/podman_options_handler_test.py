@@ -23,7 +23,8 @@ def _build_menu():
     with mock.patch("Kathara.setting.Setting.Setting.get_instance") as mock_get_instance:
         mock_get_instance.return_value = Mock(hosthome_mount=False, shared_mount=True,
                                               image_update_policy='Prompt', shared_cds=1,
-                                              api_socket_url=None, network_plugin='katharanp_vde')
+                                              api_socket_url=None, network_plugin='katharanp_vde',
+                                              transient_store=False)
         handler.add_items(menu, MenuFormatBuilder())
     return menu
 
@@ -48,7 +49,18 @@ def test_add_items_appends_expected_items():
         "Podman Image Update Policy",
         "Enable Shared Collision Domains",
         "Configure a custom local Podman socket",
+        "Use a dedicated Podman service with a transient store",
     ]
+
+
+def test_transient_store_submenu_choices():
+    menu = _build_menu()
+
+    item = _item_by_text(menu, "Use a dedicated Podman service with a transient store")
+    choices = item.get_submenu().items
+
+    assert [choice.get_text() for choice in choices] == ["Yes", "No"]
+    assert [choice.args for choice in choices] == [["transient_store", True], ["transient_store", False]]
 
 
 def test_network_plugin_submenu_choices():

@@ -22,7 +22,7 @@ def rootless_user_and_no_plugin_install():
 
 def _setting_mock(**overrides):
     setting_mock = Mock()
-    setting_mock.configure_mock(**{'api_socket_url': None, **overrides})
+    setting_mock.configure_mock(**{'api_socket_url': None, 'transient_store': False, **overrides})
     return setting_mock
 
 
@@ -234,3 +234,82 @@ def test_default_podman_socket_unknown_platform():
     with mock.patch.object(sys, "platform", "sunos5"):
         with pytest.raises(NotSupportedError, match="sunos5"):
             default_podman_socket()
+
+
+#
+# TEST: socket selection and transient store
+#
+@pytest.mark.parametrize("overrides,in_use,platform,expected", [
+    ({'api_socket_url': "unix:///custom.sock", 'transient_store': True}, False, "linux", "unix:///custom.sock"),
+    ({'transient_store': True}, True, "linux", "unix:///run/user/1000/kathara/podman.sock"),
+    ({}, False, "linux", "unix:///run/user/1000/podman/podman.sock"),
+])
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanService")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanLink")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanMachine")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanImage")
+@mock.patch("src.Kathara.setting.Setting.Setting.get_instance")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanClient")
+def test_init_socket_selection_order(mock_podman_client_cls, mock_setting_get_instance, mock_image, mock_machine,
+                                     mock_link, mock_service, monkeypatch, overrides, in_use, platform, expected):
+    monkeypatch.setattr("src.Kathara.manager.podman.PodmanManager.sys.platform", platform)
+    monkeypatch.setattr("src.Kathara.manager.podman.PodmanManager.get_runtime_dir", lambda: "/run/user/1000")
+    mock_setting_get_instance.return_value = _setting_mock(**overrides)
+    mock_service.in_use.return_value = in_use
+    mock_service.return_value.ensure_running.return_value = "unix:///run/user/1000/kathara/podman.sock"
+    mock_podman_client_cls.return_value.ping.return_value = True
+
+    PodmanManager()
+
+    assert mock_podman_client_cls.call_args.kwargs["base_url"] == expected
+    assert mock_service.return_value.ensure_running.called is in_use
+
+
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanService")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanVM")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanLink")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanMachine")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanImage")
+@mock.patch("src.Kathara.setting.Setting.Setting.get_instance")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanClient")
+def test_init_transient_store_on_macos_warns_and_uses_the_vm(mock_podman_client_cls, mock_setting_get_instance,
+                                                             mock_image, mock_machine, mock_link, mock_vm,
+                                                             mock_service, monkeypatch, caplog):
+    monkeypatch.setattr("src.Kathara.manager.podman.PodmanManager.sys.platform", "darwin")
+    mock_setting_get_instance.return_value = _setting_mock(transient_store=True)
+    mock_service.in_use.return_value = False
+    mock_vm.default.return_value.socket_url = "unix:///vm.sock"
+    mock_podman_client_cls.return_value.ping.return_value = True
+
+    with caplog.at_level("WARNING"):
+        PodmanManager()
+
+    assert mock_podman_client_cls.call_args.kwargs["base_url"] == "unix:///vm.sock"
+    assert "only supported on Linux" in caplog.text
+    mock_service.return_value.ensure_running.assert_not_called()
+
+
+@pytest.mark.parametrize("in_use", [True, False])
+@mock.patch("src.Kathara.manager.podman.PodmanManager.utils.get_current_user_name", return_value="user")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanService")
+def test_wipe_cleans_the_transient_store_only_when_in_use(mock_service, mock_user, podman_manager, in_use):
+    mock_service.in_use.return_value = in_use
+
+    podman_manager.wipe()
+
+    podman_manager.podman_machine.wipe.assert_called_once_with(user="user")
+    podman_manager.podman_link.wipe.assert_called_once_with(user="user")
+    assert mock_service.return_value.cleanup.called is in_use
+
+
+@mock.patch("src.Kathara.manager.podman.PodmanManager.utils.get_current_user_name", return_value="user")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanService")
+def test_wipe_cleanup_failure_only_warns(mock_service, mock_user, podman_manager, caplog):
+    from src.Kathara.exceptions import PodmanServiceError
+    mock_service.in_use.return_value = True
+    mock_service.return_value.cleanup.side_effect = PodmanServiceError("boom")
+
+    with caplog.at_level("WARNING"):
+        podman_manager.wipe()
+
+    assert "boom" in caplog.text
