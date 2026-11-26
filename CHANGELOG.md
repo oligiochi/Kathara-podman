@@ -9,7 +9,7 @@ All notable changes to Kathará are documented in this file.
 - (Podman) Disable the dedicated Podman service automatically when `transient_store` is turned off, unless it still has devices. Its storage is kept
 
 ### Changed
-- (Podman) Group all the Podman options of the `settings` menu in a single "Podman Settings" submenu
+- (Podman) Group the custom Podman socket and `transient_store` options of the `settings` menu in a single "Podman Service" submenu
 
 ## [3.9.0] - 2026-11-12
 

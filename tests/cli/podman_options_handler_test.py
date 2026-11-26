@@ -29,12 +29,13 @@ def _build_menu():
     return menu
 
 
-def _podman_menu(menu):
-    return next(item for item in menu.items if item.get_text() == "Podman Settings").get_submenu()
+def _service_menu(menu):
+    return next(item for item in menu.items if item.get_text() == "Podman Service").get_submenu()
 
 
 def _item_by_text(menu, text):
-    return next(item for item in _podman_menu(menu).items if item.get_text() == text)
+    items = list(menu.items) + list(_service_menu(menu).items)
+    return next(item for item in items if item.get_text() == text)
 
 
 def test_factory_creates_podman_options_handler():
@@ -42,33 +43,31 @@ def test_factory_creates_podman_options_handler():
     assert isinstance(handler, PodmanOptionsHandler)
 
 
-def test_add_items_appends_a_single_podman_submenu():
-    menu = _build_menu()
-
-    assert [item.get_text() for item in menu.items] == ["Podman Settings"]
-    podman_menu = _podman_menu(menu)
-    assert podman_menu.title == "Podman Settings"
-    assert podman_menu.parent is menu
-
-
 def test_add_items_appends_expected_items():
     menu = _build_menu()
-    podman_menu = _podman_menu(menu)
 
-    for item in podman_menu.items:
-        assert item.menu is podman_menu
-        assert item.get_submenu().parent is podman_menu
-
-    titles = [item.get_text() for item in podman_menu.items]
+    titles = [item.get_text() for item in menu.items]
     assert titles == [
         "Choose Podman Network Plugin",
         "Automatically mount /hosthome on startup",
         "Automatically mount /shared on startup",
         "Podman Image Update Policy",
         "Enable Shared Collision Domains",
+        "Podman Service",
+    ]
+
+
+def test_podman_service_submenu_groups_socket_and_transient_store():
+    menu = _build_menu()
+    service_menu = _service_menu(menu)
+
+    assert service_menu.parent is menu
+    assert [item.get_text() for item in service_menu.items] == [
         "Configure a custom local Podman socket",
         "Use a dedicated Podman service with a transient store",
     ]
+    for item in service_menu.items:
+        assert item.get_submenu().parent is service_menu
 
 
 def test_transient_store_submenu_choices():

@@ -11,10 +11,10 @@ API_SOCKET_REGEX = r'^unix:///.+$'
 
 class PodmanOptionsHandler(OptionsHandler):
     def add_items(self, current_menu: ConsoleMenu, menu_formatter: MenuFormatBuilder) -> None:
-        # All the Podman options are grouped in a single submenu of the main settings menu.
-        podman_menu = ConsoleMenu(title="Podman Settings",
-                                  prologue_text="Choose the Podman option to change.",
-                                  formatter=menu_formatter)
+        # The options choosing the Podman service Kathara connects to are grouped in a single submenu.
+        service_menu = ConsoleMenu(title="Podman Service",
+                                   prologue_text="Choose which Podman service Kathara connects to.",
+                                   formatter=menu_formatter)
 
         # Network Plugin Option
         network_plugin_string = "Choose Podman Network Plugin"
@@ -51,7 +51,7 @@ class PodmanOptionsHandler(OptionsHandler):
             )
         )
 
-        network_plugin_item = SubmenuItem(network_plugin_string, network_plugin_menu, podman_menu)
+        network_plugin_item = SubmenuItem(network_plugin_string, network_plugin_menu, current_menu)
 
         # Hosthome Mount Option
         hosthome_string = "Automatically mount /hosthome on startup"
@@ -87,7 +87,7 @@ class PodmanOptionsHandler(OptionsHandler):
             )
         )
 
-        hosthome_item = SubmenuItem(hosthome_string, hosthome_menu, podman_menu)
+        hosthome_item = SubmenuItem(hosthome_string, hosthome_menu, current_menu)
 
         # Transient Store Option
         transient_store_string = "Use a dedicated Podman service with a transient store"
@@ -133,7 +133,7 @@ class PodmanOptionsHandler(OptionsHandler):
             )
         )
 
-        transient_store_item = SubmenuItem(transient_store_string, transient_store_menu, podman_menu)
+        transient_store_item = SubmenuItem(transient_store_string, transient_store_menu, service_menu)
 
         # Shared Mount Option
         shared_string = "Automatically mount /shared on startup"
@@ -166,7 +166,7 @@ class PodmanOptionsHandler(OptionsHandler):
             )
         )
 
-        shared_item = SubmenuItem(shared_string, shared_menu, podman_menu)
+        shared_item = SubmenuItem(shared_string, shared_menu, current_menu)
 
         # Image Update Policy Option
         image_update_policy_string = "Podman Image Update Policy"
@@ -205,7 +205,7 @@ class PodmanOptionsHandler(OptionsHandler):
             )
         )
 
-        image_update_policy_item = SubmenuItem(image_update_policy_string, image_update_policy_menu, podman_menu)
+        image_update_policy_item = SubmenuItem(image_update_policy_string, image_update_policy_menu, current_menu)
 
         # Shared Collision Domains Option
         shared_cds_string = "Enable Shared Collision Domains"
@@ -240,7 +240,7 @@ class PodmanOptionsHandler(OptionsHandler):
             )
         )
 
-        shared_cds_item = SubmenuItem(shared_cds_string, shared_cds_menu, podman_menu)
+        shared_cds_item = SubmenuItem(shared_cds_string, shared_cds_menu, current_menu)
 
         # Podman API Socket Option
         api_socket_url_string = "Configure a custom local Podman socket"
@@ -278,14 +278,14 @@ class PodmanOptionsHandler(OptionsHandler):
             )
         )
 
-        api_socket_url_item = SubmenuItem(api_socket_url_string, api_socket_url_menu, podman_menu)
+        api_socket_url_item = SubmenuItem(api_socket_url_string, api_socket_url_menu, service_menu)
 
-        podman_menu.append_item(network_plugin_item)
-        podman_menu.append_item(hosthome_item)
-        podman_menu.append_item(shared_item)
-        podman_menu.append_item(image_update_policy_item)
-        podman_menu.append_item(shared_cds_item)
-        podman_menu.append_item(api_socket_url_item)
-        podman_menu.append_item(transient_store_item)
+        service_menu.append_item(api_socket_url_item)
+        service_menu.append_item(transient_store_item)
 
-        current_menu.append_item(SubmenuItem("Podman Settings", podman_menu, current_menu))
+        current_menu.append_item(network_plugin_item)
+        current_menu.append_item(hosthome_item)
+        current_menu.append_item(shared_item)
+        current_menu.append_item(image_update_policy_item)
+        current_menu.append_item(shared_cds_item)
+        current_menu.append_item(SubmenuItem("Podman Service", service_menu, current_menu))
