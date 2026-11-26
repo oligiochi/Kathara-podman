@@ -20,6 +20,14 @@ def rootless_user_and_no_plugin_install():
         yield mock_plugin
 
 
+@pytest.fixture(autouse=True)
+def no_dedicated_service():
+    # No test touches the real systemd user units (tests that need it patch PodmanService themselves).
+    with mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanService") as mock_service:
+        mock_service.in_use.return_value = False
+        yield mock_service
+
+
 def _setting_mock(**overrides):
     setting_mock = Mock()
     setting_mock.configure_mock(**{'api_socket_url': None, 'transient_store': False, **overrides})
@@ -313,3 +321,71 @@ def test_wipe_cleanup_failure_only_warns(mock_service, mock_user, podman_manager
         podman_manager.wipe()
 
     assert "boom" in caplog.text
+
+
+@pytest.mark.parametrize("overrides,platform,disabled", [
+    ({}, "linux", True),
+    ({'api_socket_url': "unix:///custom.sock"}, "linux", False),
+    ({}, "darwin", False),
+])
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanService")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanVM")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanLink")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanMachine")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanImage")
+@mock.patch("src.Kathara.setting.Setting.Setting.get_instance")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanClient")
+def test_init_disables_the_dedicated_service_when_not_in_use(mock_podman_client_cls, mock_setting_get_instance,
+                                                             mock_image, mock_machine, mock_link, mock_vm,
+                                                             mock_service, monkeypatch, overrides, platform,
+                                                             disabled):
+    monkeypatch.setattr("src.Kathara.manager.podman.PodmanManager.sys.platform", platform)
+    monkeypatch.setattr("src.Kathara.manager.podman.PodmanManager.get_runtime_dir", lambda: "/run/user/1000")
+    mock_setting_get_instance.return_value = _setting_mock(**overrides)
+    mock_service.in_use.return_value = False
+    mock_podman_client_cls.return_value.ping.return_value = True
+
+    PodmanManager()
+
+    assert mock_service.return_value.disable.called is disabled
+    mock_service.return_value.ensure_running.assert_not_called()
+
+
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanService")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanLink")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanMachine")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanImage")
+@mock.patch("src.Kathara.setting.Setting.Setting.get_instance")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanClient")
+def test_init_does_not_disable_the_dedicated_service_when_in_use(mock_podman_client_cls, mock_setting_get_instance,
+                                                                 mock_image, mock_machine, mock_link, mock_service):
+    mock_setting_get_instance.return_value = _setting_mock(transient_store=True)
+    mock_service.in_use.return_value = True
+    mock_service.return_value.ensure_running.return_value = "unix:///run/user/1000/kathara/podman.sock"
+    mock_podman_client_cls.return_value.ping.return_value = True
+
+    PodmanManager()
+
+    mock_service.return_value.disable.assert_not_called()
+
+
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanService")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanLink")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanMachine")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanImage")
+@mock.patch("src.Kathara.setting.Setting.Setting.get_instance")
+@mock.patch("src.Kathara.manager.podman.PodmanManager.PodmanClient")
+def test_init_disable_failure_only_warns(mock_podman_client_cls, mock_setting_get_instance, mock_image, mock_machine,
+                                        mock_link, mock_service, monkeypatch, caplog):
+    from src.Kathara.exceptions import PodmanServiceError
+    monkeypatch.setattr("src.Kathara.manager.podman.PodmanManager.get_runtime_dir", lambda: "/run/user/1000")
+    mock_setting_get_instance.return_value = _setting_mock()
+    mock_service.in_use.return_value = False
+    mock_service.return_value.disable.side_effect = PodmanServiceError("boom")
+    mock_podman_client_cls.return_value.ping.return_value = True
+
+    with caplog.at_level("WARNING"):
+        PodmanManager()
+
+    assert "boom" in caplog.text
+    assert mock_podman_client_cls.call_args.kwargs["base_url"] == "unix:///run/user/1000/podman/podman.sock"

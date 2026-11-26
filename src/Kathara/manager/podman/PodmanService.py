@@ -234,3 +234,34 @@ class PodmanService(object):
         result = _run_as_user(command, timeout=600)
         if result.returncode != 0:
             raise PodmanServiceError(f"Cannot repair the Kathara Podman storage: {result.stderr.strip()}")
+
+    def disable(self) -> None:
+        """Stop and disable the Kathara Podman service, when `transient_store` has been turned off.
+
+        Nothing is done if the socket is not enabled (or systemd is not available). If the dedicated service
+        still has Kathara devices, nothing is disabled: the user is asked to wipe them first. The storage is
+        never deleted.
+
+        Raises:
+            PodmanServiceError: If podman is missing, the devices cannot be listed, or a systemctl command fails.
+        """
+        if shutil.which("systemctl") is None:
+            return
+        if run_user_systemctl(["is-enabled", "--quiet", SOCKET_UNIT]).returncode != 0:
+            return
+
+        command = self._podman_args(get_runtime_dir()) + ["ps", "--all", "--quiet", "--filter", "label=app=kathara"]
+        result = _run_as_user(command)
+        if result.returncode != 0:
+            raise PodmanServiceError(
+                f"Cannot list the devices of the Kathara Podman service: {result.stderr.strip()}"
+            )
+        if result.stdout.strip():
+            logging.warning("The Kathara Podman service (transient store) still has running devices: enable "
+                            "`transient_store` again and run `kathara wipe` before disabling it.")
+            return
+
+        self._systemctl(["disable", "--now", SOCKET_UNIT])
+        self._systemctl(["stop", SERVICE_UNIT])
+        logging.info(f"Kathara Podman service (transient store) disabled. Its storage is kept in "
+                     f"{self.graph_root()}: delete it to free space.")

@@ -120,6 +120,12 @@ class PodmanManager(IManager):
             return setting.api_socket_url
         if PodmanService.in_use():
             return PodmanService().ensure_running()
+        if sys.platform.startswith("linux"):
+            # `transient_store` is off: stop the dedicated service, if it was left enabled.
+            try:
+                PodmanService().disable()
+            except PodmanServiceError as e:
+                logging.warning(str(e))
         if setting.transient_store and sys.platform == "darwin":
             logging.warning("The `transient_store` option is only supported on Linux: "
                             "using the default `podman machine` VM.")

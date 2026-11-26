@@ -176,6 +176,76 @@ def test_cleanup_failure_raises(mock_run):
 
 
 #
+# TEST: disable
+#
+def _result(returncode=0, stdout="", stderr=""):
+    return Mock(returncode=returncode, stdout=stdout, stderr=stderr)
+
+
+def test_disable_does_nothing_when_socket_not_enabled(mock_run, caplog):
+    mock_run.side_effect = [_result(returncode=1)]
+
+    with caplog.at_level("INFO"):
+        PodmanService().disable()
+
+    assert _commands(mock_run) == [["/usr/bin/systemctl", "--user", "is-enabled", "--quiet", SOCKET_UNIT]]
+    assert not caplog.records
+
+
+def test_disable_does_nothing_without_systemctl(monkeypatch, mock_run):
+    monkeypatch.setattr(f"{MODULE}.shutil.which", lambda name: None if name == "systemctl" else f"/usr/bin/{name}")
+
+    PodmanService().disable()
+
+    mock_run.assert_not_called()
+
+
+def test_disable_with_kathara_devices_only_warns(mock_run, caplog):
+    mock_run.side_effect = [_result(), _result(stdout="abc123\n")]
+
+    with caplog.at_level("INFO"):
+        PodmanService().disable()
+
+    commands = _commands(mock_run)
+    assert len(commands) == 2
+    assert "--transient-store" in commands[1]
+    assert commands[1][-5:] == ["ps", "--all", "--quiet", "--filter", "label=app=kathara"]
+    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1
+    assert "transient_store" in warnings[0].getMessage()
+    assert "kathara wipe" in warnings[0].getMessage()
+    assert not [r for r in caplog.records if r.levelname == "INFO"]
+
+
+def test_disable_stops_the_service_and_keeps_the_storage(user_env, mock_run, caplog):
+    storage = user_env / "data" / "kathara" / "podman"
+    storage.mkdir(parents=True)
+    mock_run.side_effect = [_result(), _result(stdout=""), _result(), _result()]
+
+    with caplog.at_level("INFO"):
+        PodmanService().disable()
+
+    assert _commands(mock_run)[2:] == [
+        ["/usr/bin/systemctl", "--user", "disable", "--now", SOCKET_UNIT],
+        ["/usr/bin/systemctl", "--user", "stop", SERVICE_UNIT],
+    ]
+    info = [r for r in caplog.records if r.levelname == "INFO"]
+    assert len(info) == 1
+    assert info[0].getMessage() == (f"Kathara Podman service (transient store) disabled. Its storage is kept in "
+                                    f"{storage}: delete it to free space.")
+    assert storage.is_dir()
+
+
+def test_disable_list_failure_raises_and_disables_nothing(mock_run):
+    mock_run.side_effect = [_result(), _result(returncode=125, stderr="boom")]
+
+    with pytest.raises(PodmanServiceError, match="boom"):
+        PodmanService().disable()
+
+    assert len(_commands(mock_run)) == 2
+
+
+#
 # TEST: in_use
 #
 @pytest.mark.parametrize("overrides,platform,expected", [
