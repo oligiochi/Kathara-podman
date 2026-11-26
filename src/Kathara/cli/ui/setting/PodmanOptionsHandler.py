@@ -102,6 +102,10 @@ class PodmanOptionsHandler(OptionsHandler):
                           Run `kathara wipe` before changing this option: running devices are not moved """
                           """between the two Podman services.
                           
+                          When this option is disabled, the next Kathara command stops and disables the """
+                          """dedicated service, unless it still has devices (enable the option again and run """
+                          """`kathara wipe` first). Its storage is kept: delete it to free space.
+                          
                           Default is %s.""" %
                           setting_utils.format_bool(DEFAULTS['transient_store']),
             formatter=menu_formatter
