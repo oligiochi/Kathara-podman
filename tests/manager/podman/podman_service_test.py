@@ -48,6 +48,7 @@ def test_units_content(user_env):
 
     assert set(units) == {SOCKET_UNIT, SERVICE_UNIT, CLEANUP_UNIT}
     assert "ListenStream=%t/kathara/podman.sock" in units[SOCKET_UNIT]
+    assert "SocketMode=0600" in units[SOCKET_UNIT]
 
     service = units[SERVICE_UNIT]
     assert f"Requires={SOCKET_UNIT} {CLEANUP_UNIT}" in service
@@ -97,6 +98,21 @@ def test_ensure_running_first_and_second_run(user_env, mock_run):
     mock_run.reset_mock()
     service.ensure_running()
     assert _commands(mock_run) == [["/usr/bin/systemctl", "--user", "enable", "--now", SOCKET_UNIT]]
+
+
+def test_ensure_running_logs_info_only_on_first_install(mock_run, caplog):
+    service = PodmanService()
+
+    with caplog.at_level("INFO"):
+        service.ensure_running()
+    info = [r for r in caplog.records if r.levelname == "INFO"]
+    assert len(info) == 1
+    assert "Setting up the Kathara Podman service (transient store)" in info[0].getMessage()
+
+    caplog.clear()
+    with caplog.at_level("INFO"):
+        service.ensure_running()
+    assert not [r for r in caplog.records if r.levelname == "INFO"]
 
 
 def test_ensure_running_rewrites_changed_unit(user_env, mock_run):

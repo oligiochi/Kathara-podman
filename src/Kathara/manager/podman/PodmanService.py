@@ -127,7 +127,7 @@ class PodmanService(object):
             "\n"
             "[Socket]\n"
             "ListenStream=%t/kathara/podman.sock\n"
-            "SocketMode=0660\n"
+            "SocketMode=0600\n"
             "\n"
             "[Install]\n"
             "WantedBy=sockets.target\n"
@@ -202,7 +202,13 @@ class PodmanService(object):
         Raises:
             PodmanServiceError: If systemctl or podman are missing, or a systemctl command fails.
         """
+        first_install = not os.path.exists(os.path.join(self.unit_dir(), SOCKET_UNIT))
         changed = self._write_units()
+        if changed and first_install:
+            logging.info("Setting up the Kathara Podman service (transient store): devices run in a separate "
+                         "storage and are not kept across reboots. Images will be downloaded again on first use.")
+        elif changed:
+            logging.debug("Kathara Podman service units updated.")
         if changed:
             self._systemctl(["daemon-reload"])
         self._systemctl(["enable", "--now", SOCKET_UNIT])
