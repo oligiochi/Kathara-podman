@@ -213,6 +213,8 @@ class PodmanService(object):
             self._systemctl(["daemon-reload"])
         self._systemctl(["enable", "--now", SOCKET_UNIT])
         if changed:
+            # An already active socket keeps the old configuration: recreate it.
+            self._systemctl(["restart", SOCKET_UNIT])
             # A running service keeps the old command line: restart it (no-op if it is not running).
             self._systemctl(["try-restart", SERVICE_UNIT])
         return self.socket_url()

@@ -92,6 +92,7 @@ def test_ensure_running_first_and_second_run(user_env, mock_run):
     assert _commands(mock_run) == [
         ["/usr/bin/systemctl", "--user", "daemon-reload"],
         ["/usr/bin/systemctl", "--user", "enable", "--now", SOCKET_UNIT],
+        ["/usr/bin/systemctl", "--user", "restart", SOCKET_UNIT],
         ["/usr/bin/systemctl", "--user", "try-restart", SERVICE_UNIT],
     ]
 
@@ -122,7 +123,12 @@ def test_ensure_running_rewrites_changed_unit(user_env, mock_run):
 
     mock_run.reset_mock()
     service.ensure_running()
-    assert ["/usr/bin/systemctl", "--user", "daemon-reload"] in _commands(mock_run)
+    assert _commands(mock_run) == [
+        ["/usr/bin/systemctl", "--user", "daemon-reload"],
+        ["/usr/bin/systemctl", "--user", "enable", "--now", SOCKET_UNIT],
+        ["/usr/bin/systemctl", "--user", "restart", SOCKET_UNIT],
+        ["/usr/bin/systemctl", "--user", "try-restart", SERVICE_UNIT],
+    ]
     assert (user_env / "config" / "systemd" / "user" / SERVICE_UNIT).read_text() == service.units()[SERVICE_UNIT]
 
 
